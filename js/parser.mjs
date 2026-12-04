@@ -31,7 +31,8 @@ export function parsePage(runs) {
   const header=rows.slice(0,heading<0?rows.length:heading);
   const dateRow=header.findIndex(r=>r.text.includes('Invoice/Payment Date'));
   const date=header.slice(Math.max(0,dateRow),dateRow+5).map(r=>r.text).join(' ').match(datePattern)?.[0]||'';
-  const paid=header.find(r=>r.parts.some(p=>p.text.trim()==='Paid'));
+  const paid=header.find(r=>r.parts.some(p=>/^(Paid|Failed|Pending|Refunded)$/i.test(p.text.trim())));
+  const status=paid?.parts.find(p=>/^(Paid|Failed|Pending|Refunded)$/i.test(p.text.trim()))?.text.trim()||'Unknown';
   const totals=paid?header.filter(r=>r.y>=paid.y&&r.y<paid.y+70).flatMap(r=>r.parts).filter(p=>cash.test(p.text.trim())):[];
   const total=totals.length===1?cents(totals[0].text):null;
   if(heading<0) throw Error('Campaigns section not found');
@@ -52,10 +53,11 @@ export function parsePage(runs) {
   }
   const sum=items.reduce((a,b)=>a+b.amount,0);
   const issues=[];
+  if(status.toLowerCase()!=='paid')issues.push('Payment status: '+status+' — excluded from accounting exports');
   if(!ref)issues.push('Missing reference number');
   if(!date||!Number.isFinite(Date.parse(date)))issues.push('Missing or invalid payment date');
   if(total===null)issues.push('Paid total not identified uniquely');
   if(!items.length||items.length!==anchors.length)issues.push('Incomplete campaign extraction');
   if(total!==null&&sum!==total)issues.push('Campaign sum does not match paid total');
-  return {ref,date,total,sum,items:items.sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'})),issues};
+  return {ref,date,total,sum,status,items:items.sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'})),issues};
 }
